@@ -10,7 +10,7 @@
 - [x] XSL implementation of the `variables` mapping set in [`ddi-l-to-healthdcat-ap/`](./ddi-l-to-healthdcat-ap/)
 - [x] `hasCodingSystem` from StudyUnit `RelatedOtherMaterialReference` → `OtherMaterial` (Coding System NAL via `ExternalURLReference`; [HealthDCAT-AP #66](https://code.europa.eu/healthdataeu/healthdcat-ap/-/work_items/66)) — not Variable CodeLists
 - [ ] `hasCodeValues` (nomenclature filters as Literals) — deferred until DDI content is available
-- [x] Optional SHACL validation in `run.sh` / `run.ps1` / Dedicator (Sparna jar + shapes URL / local cache; `--avoidResolvingTargets` by default)
+- [x] Refine SHACL validation commands (`run.sh` / `run.ps1`) with `--avoidResolvingTargets` support (Dedicator uses this option by default) to reduce report noise when the rules do not cover some triples.
 
 ## Spec tracker (HealthDCAT-AP upstream)
 
