@@ -1,7 +1,8 @@
-# Thin job runner for Dedicator API (Windows): Saxon transform + optional Sparna validate.
+# Thin job runner for Dedicator API (Windows): Saxon transform + optional Sparna validate + optional RDF publish.
 # Usage:
 #   .\invoke.ps1 -InputPath <ddi.xml> -OutputPath <out.ttl> [-Xsl <file>] `
-#                [-ShaclJar <jar>] [-Shapes <file|url>] [-Report <report.html>]
+#                [-ShaclJar <jar>] [-Shapes <file|url>] [-Report <report.html>] `
+#                [-PublishUrl <url>] [-PublishGraph <iri>] [-PublishMethod PUT|POST]
 param(
     [Parameter(Mandatory = $true)]
     [string] $InputPath,
@@ -15,7 +16,13 @@ param(
 
     [string] $Shapes = "",
 
-    [string] $Report = ""
+    [string] $Report = "",
+
+    [string] $PublishUrl = "",
+
+    [string] $PublishGraph = "",
+
+    [string] $PublishMethod = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -40,6 +47,11 @@ if ([string]::IsNullOrWhiteSpace($Xsl)) { $Xsl = $DefaultXsl }
 if ([string]::IsNullOrWhiteSpace($ShaclJar) -and $env:SHACL_JAR) { $ShaclJar = $env:SHACL_JAR }
 if ([string]::IsNullOrWhiteSpace($Shapes)) {
     $Shapes = if ($env:SHACL_SHAPES) { $env:SHACL_SHAPES } else { $DefaultShapesUrl }
+}
+if ([string]::IsNullOrWhiteSpace($PublishUrl) -and $env:RDF_PUBLISH_URL) { $PublishUrl = $env:RDF_PUBLISH_URL }
+if ([string]::IsNullOrWhiteSpace($PublishGraph) -and $env:RDF_PUBLISH_GRAPH) { $PublishGraph = $env:RDF_PUBLISH_GRAPH }
+if ([string]::IsNullOrWhiteSpace($PublishMethod)) {
+    $PublishMethod = if ($env:RDF_PUBLISH_METHOD) { $env:RDF_PUBLISH_METHOD } else { 'PUT' }
 }
 
 if (-not (Test-Path -LiteralPath $InputPath)) { throw "Input not found: $InputPath" }
@@ -102,12 +114,60 @@ if (-not [string]::IsNullOrWhiteSpace($ShaclJar)) {
         New-Item -ItemType Directory -Force -Path $reportDir | Out-Null
     }
 
+    # Sparna exits non-zero when the report contains violations — continue so
+    # optional publish still runs; fail only if no report was written.
     & java -jar $ShaclJar validate `
         --input $OutputPath `
         --shapes $ShapesLocal `
         --avoidResolvingTargets `
         --output $Report `
         --output $reportTtl
+    $shaclRc = $LASTEXITCODE
+    if (-not (Test-Path -LiteralPath $Report)) {
+        throw "SHACL validation failed to produce a report (exit $shaclRc)"
+    }
+    if ($shaclRc -ne 0) {
+        Write-Host "SHACL finished with exit $shaclRc (violations in report — continuing)"
+    }
+    $global:LASTEXITCODE = 0
     Write-Host "Wrote $Report"
     Write-Host "Wrote $reportTtl"
+}
+
+if (-not [string]::IsNullOrWhiteSpace($PublishUrl)) {
+    $endpoint = $PublishUrl
+    $sep = if ($endpoint.Contains('?')) { '&' } else { '?' }
+    # GraphDB rdf-graphs/service needs ?default or ?graph= (bare URL → 400)
+    if ($endpoint -like '*/rdf-graphs/service*') {
+        if (-not [string]::IsNullOrWhiteSpace($PublishGraph)) {
+            $endpoint = "$endpoint${sep}graph=$([uri]::EscapeDataString($PublishGraph))"
+        } elseif ($endpoint -notmatch 'default|graph=') {
+            $endpoint = "$endpoint${sep}default"
+        }
+    } elseif (-not [string]::IsNullOrWhiteSpace($PublishGraph) -and $endpoint -like '*/statements*') {
+        $endpoint = "$endpoint${sep}context=$([uri]::EscapeDataString("<$PublishGraph>"))"
+    } elseif (-not [string]::IsNullOrWhiteSpace($PublishGraph)) {
+        $endpoint = "$endpoint${sep}graph=$([uri]::EscapeDataString($PublishGraph))"
+    }
+    $method = $PublishMethod.ToUpperInvariant()
+    if ($method -notin @('PUT', 'POST')) { throw "Invalid publish method: $PublishMethod" }
+    Write-Host "Publishing Turtle → $endpoint ($method)…"
+    $headers = @{ 'Content-Type' = 'text/turtle; charset=utf-8' }
+    if ($env:RDF_PUBLISH_USER) {
+        $pair = "{0}:{1}" -f $env:RDF_PUBLISH_USER, $env:RDF_PUBLISH_PASSWORD
+        $b64 = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($pair))
+        $headers['Authorization'] = "Basic $b64"
+    }
+    $bytes = [System.IO.File]::ReadAllBytes($OutputPath)
+    try {
+        $resp = Invoke-WebRequest -Uri $endpoint -Method $method -Headers $headers -Body $bytes -UseBasicParsing
+    } catch {
+        $status = $null
+        if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
+        $codeLabel = if ($null -ne $status) { "$status" } else { '?' }
+        throw "Publish failed (HTTP $codeLabel): $_"
+    }
+    $code = [int]$resp.StatusCode
+    if ($code -lt 200 -or $code -ge 300) { throw "Publish failed (HTTP $code)" }
+    Write-Host "Published OK (HTTP $code)"
 }

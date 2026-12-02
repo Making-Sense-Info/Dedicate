@@ -18,7 +18,7 @@ export const en: Dict = {
   'tab.bubbles': 'Bubbles',
 
   'home.tagline':
-    'Configure a DDI source and run the Dedicate transformation (and optionally validation) to obtain and browse the HealthDCAT-AP result.',
+    'Configure a DDI source and run the Dedicate transformation (optional SHACL validation and RDF publish) to obtain and browse the HealthDCAT-AP result.',
   'ddi.label': 'DDI XML',
   'ddi.hint': 'Required · file, URL, or sample',
   'ddi.sample.example': 'ddil-example.xml (reference)',
@@ -34,6 +34,16 @@ export const en: Dict = {
   'validate.skip.desc': 'Transform only — skip SHACL shapes',
   'validate.powered': 'Powered by',
   'validate.shaclPlay': 'SHACL Play!',
+
+  'publish.want': 'I want to publish',
+  'publish.want.desc': 'Upload the Turtle to an RDF triple store after the run',
+  'publish.skip': 'I don’t want to publish',
+  'publish.skip.desc': 'Keep the result local — no Graph Store upload',
+  'publish.url': 'Graph Store URL',
+  'publish.url.hint': 'SPARQL 1.1 Graph Store endpoint (PUT replaces the graph)',
+  'publish.graph': 'Named graph (optional)',
+  'publish.graph.hint': 'Appended as ?graph=… when set',
+  'publish.protocol': 'Uses SPARQL 1.1 Graph Store Protocol (text/turtle).',
 
   'shapes.label': 'SHACL shapes',
   'shapes.hint': 'HealthDCAT-AP R8',
@@ -53,14 +63,19 @@ export const en: Dict = {
 
   'run.transform': 'Transform',
   'run.transformValidate': 'Transform & validate',
+  'run.transformPublish': 'Transform & publish',
+  'run.transformValidatePublish': 'Transform, validate & publish',
   'run.running': 'Running',
   'run.running.hint': 'Transform in progress — hang tight…',
   'run.error.ddi': 'Set a DDI XML source (file or URL).',
   'run.error.shapes': 'Pick a HealthDCAT-AP shapes profile, or Other with a file/URL.',
+  'run.error.publishUrl': 'Enter a Graph Store URL to publish, or turn publish off.',
   'run.success.title': 'Run succeeded',
   'run.success.body':
     'Result views are ready. Tabs appear above — or open a vignette below. You can change the inputs here and re-run anytime.',
+  'run.success.published': 'Published to the triple store.',
   'run.shapesSkipped': '— (validation skipped)',
+  'run.publishSkipped': '— (publish skipped)',
 
   'tiles.title': 'Views available',
   'tiles.intro':
@@ -73,6 +88,7 @@ export const en: Dict = {
 
   'sources.ddi': 'DDI',
   'sources.shacl': 'SHACL',
+  'sources.publish': 'Publish',
   'sources.home': 'Change inputs · Home',
 
   'turtle.copy': 'Copy',

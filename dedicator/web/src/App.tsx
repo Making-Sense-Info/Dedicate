@@ -28,6 +28,7 @@ import './App.css'
 type RunSources = {
   ddi: string
   shapes: string
+  publish: string
   /** Input basename without extension (for validation report download). */
   ddiStem: string
 }
@@ -63,6 +64,11 @@ export default function App() {
   const [shapesFile, setShapesFile] = useState<File | null>(null)
   const [shapesOtherUrl, setShapesOtherUrl] = useState('')
   const [validate, setValidate] = useState(true)
+  const [publish, setPublish] = useState(false)
+  const [publishUrl, setPublishUrl] = useState(
+    'http://localhost:7200/repositories/HDCAT/rdf-graphs/service',
+  )
+  const [publishGraph, setPublishGraph] = useState('')
 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -120,6 +126,10 @@ export default function App() {
       setError(t('run.error.shapes'))
       return
     }
+    if (publish && !publishUrl.trim()) {
+      setError(t('run.error.publishUrl'))
+      return
+    }
     setBusy(true)
     setError(null)
     setResult(null)
@@ -142,10 +152,18 @@ export default function App() {
         shapes: validate ? shapesForRun : undefined,
         shapesUrl: validate ? shapesUrlForRun : undefined,
         validate,
+        publish,
+        publishUrl: publish ? publishUrl : undefined,
+        publishGraph: publish ? publishGraph : undefined,
       })
       setResult(out)
       setWantedValidation(validate)
       const presetMeta = getShapesPreset(shapesPreset)
+      const publishLabel = publish
+        ? publishGraph.trim()
+          ? `${publishUrl.trim()} · ${publishGraph.trim()}`
+          : publishUrl.trim()
+        : t('run.publishSkipped')
       setRunSources({
         ddi: sourceLabel(ddiFile, ddiUrl, '—'),
         shapes: validate
@@ -153,6 +171,7 @@ export default function App() {
             ? sourceLabel(shapesFile, shapesOtherUrl, '—')
             : `${t(presetMeta.labelKey)}: ${resolvedShapesUrl}`
           : t('run.shapesSkipped'),
+        publish: publishLabel,
         ddiStem: ddiStem(ddiFile, ddiUrl),
       })
       setTab('home', { replace: true })
@@ -370,6 +389,66 @@ export default function App() {
                   />
                 </>
               )}
+
+              <div className="validate-choice" role="radiogroup" aria-label={t('sources.publish')}>
+                <button
+                  type="button"
+                  role="radio"
+                  className={`validate-card ${publish ? 'active yes' : ''}`}
+                  aria-checked={publish}
+                  onClick={() => setPublish(true)}
+                >
+                  <span className="validate-card-k">
+                    <span className="dot on" />
+                    {t('publish.want')}
+                  </span>
+                  <span className="validate-card-d">{t('publish.want.desc')}</span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  className={`validate-card ${!publish ? 'active no' : ''}`}
+                  aria-checked={!publish}
+                  onClick={() => setPublish(false)}
+                >
+                  <span className="validate-card-k">
+                    <span className="dot off" />
+                    {t('publish.skip')}
+                  </span>
+                  <span className="validate-card-d">{t('publish.skip.desc')}</span>
+                </button>
+              </div>
+              {publish && (
+                <div className="publish-fields">
+                  <p className="validate-hint muted">{t('publish.protocol')}</p>
+                  <label className="field">
+                    <span className="field-label">
+                      {t('publish.url')}
+                      <span className="field-hint">{t('publish.url.hint')}</span>
+                    </span>
+                    <input
+                      type="url"
+                      value={publishUrl}
+                      onChange={(e) => setPublishUrl(e.target.value)}
+                      placeholder="http://localhost:7200/repositories/HDCAT/rdf-graphs/service"
+                      autoComplete="off"
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">
+                      {t('publish.graph')}
+                      <span className="field-hint">{t('publish.graph.hint')}</span>
+                    </span>
+                    <input
+                      type="url"
+                      value={publishGraph}
+                      onChange={(e) => setPublishGraph(e.target.value)}
+                      placeholder="http://example.org/graph/catalogue"
+                      autoComplete="off"
+                    />
+                  </label>
+                </div>
+              )}
             </div>
 
             <div className="cta-row">
@@ -377,9 +456,13 @@ export default function App() {
                 {busy ? <span className="spinner" aria-hidden /> : null}
                 {busy
                   ? t('run.running')
-                  : validate
-                    ? t('run.transformValidate')
-                    : t('run.transform')}
+                  : validate && publish
+                    ? t('run.transformValidatePublish')
+                    : validate
+                      ? t('run.transformValidate')
+                      : publish
+                        ? t('run.transformPublish')
+                        : t('run.transform')}
               </button>
             </div>
 
@@ -392,6 +475,7 @@ export default function App() {
                   <div>
                     <strong>{t('run.success.title')}</strong>
                     <p>{t('run.success.body')}</p>
+                    {result?.published && <p className="run-published">{t('run.success.published')}</p>}
                   </div>
                 </div>
                 <RunSourcesBar {...runSources} />

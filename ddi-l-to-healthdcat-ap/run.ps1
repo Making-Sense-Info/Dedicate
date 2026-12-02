@@ -1,12 +1,17 @@
 # Run DDI Lifecycle → HealthDCAT-AP Turtle (XSLT 3.0 via Saxon-HE).
 # Optionally validate the Turtle with Sparna shacl-play when -ShaclJar is set.
+# Optionally publish Turtle to an RDF store (SPARQL 1.1 Graph Store Protocol) when -PublishUrl is set.
 #
 # Usage:
 #   .\run.ps1 -InputPath "in\file.xml" [-OutputPath "out\result.ttl"] `
 #             [-ShaclJar "C:\path\shacl-play-app-0.12.5-onejar.jar"] `
-#             [-Shapes "C:\path\shapes.ttl" | "https://…"] [-Report "out\report.html"]
+#             [-Shapes "C:\path\shapes.ttl" | "https://…"] [-Report "out\report.html"] `
+#             [-PublishUrl "http://localhost:7200/repositories/HDCAT/rdf-graphs/service"] `
+#             [-PublishGraph "http://example/g"] `
+#             [-PublishMethod "PUT"]
 #
-# Env (optional defaults): SHACL_JAR, SHACL_SHAPES, SHACL_REPORT, SAXON_URL, SAXON_CP
+# Env (optional defaults): SHACL_JAR, SHACL_SHAPES, SHACL_REPORT, SAXON_URL, SAXON_CP,
+#   RDF_PUBLISH_URL, RDF_PUBLISH_GRAPH, RDF_PUBLISH_METHOD, RDF_PUBLISH_USER, RDF_PUBLISH_PASSWORD
 # Sparna only accepts local --shapes paths; https:// URLs are downloaded to lib\shacl-cache\
 param(
     [Parameter(Mandatory = $true)]
@@ -20,7 +25,13 @@ param(
 
     [string] $Shapes = "",
 
-    [string] $Report = ""
+    [string] $Report = "",
+
+    [string] $PublishUrl = "",
+
+    [string] $PublishGraph = "",
+
+    [string] $PublishMethod = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -58,6 +69,67 @@ function Resolve-ShapesPath {
     return $Source
 }
 
+function Build-PublishEndpoint {
+    param([string] $Base, [string] $Graph)
+    $sep = if ($Base.Contains('?')) { '&' } else { '?' }
+    # GraphDB rdf-graphs/service needs ?default or ?graph= (bare URL → 400)
+    if ($Base -like '*/rdf-graphs/service*') {
+        if (-not [string]::IsNullOrWhiteSpace($Graph)) {
+            return "$Base${sep}graph=$([uri]::EscapeDataString($Graph))"
+        }
+        if ($Base -notmatch 'default|graph=') {
+            return "$Base${sep}default"
+        }
+        return $Base
+    }
+    if (-not [string]::IsNullOrWhiteSpace($Graph) -and $Base -like '*/statements*') {
+        return "$Base${sep}context=$([uri]::EscapeDataString("<$Graph>"))"
+    }
+    if (-not [string]::IsNullOrWhiteSpace($Graph)) {
+        return "$Base${sep}graph=$([uri]::EscapeDataString($Graph))"
+    }
+    return $Base
+}
+
+function Publish-Turtle {
+    param([string] $TtlPath, [string] $Url, [string] $Graph, [string] $Method)
+    $endpoint = Build-PublishEndpoint -Base $Url -Graph $Graph
+    $method = $Method.ToUpperInvariant()
+    if ($method -notin @('PUT', 'POST')) {
+        throw "Invalid -PublishMethod / RDF_PUBLISH_METHOD: $Method (use PUT or POST)"
+    }
+    Write-Host "Publishing Turtle → $endpoint ($method)…"
+    $headers = @{ 'Content-Type' = 'text/turtle; charset=utf-8' }
+    $bytes = [System.IO.File]::ReadAllBytes($TtlPath)
+    $params = @{
+        Uri = $endpoint
+        Method = $method
+        Headers = $headers
+        Body = $bytes
+        UseBasicParsing = $true
+    }
+    if ($env:RDF_PUBLISH_USER) {
+        $pair = "{0}:{1}" -f $env:RDF_PUBLISH_USER, $env:RDF_PUBLISH_PASSWORD
+        $b64 = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($pair))
+        $params.Headers['Authorization'] = "Basic $b64"
+    }
+    try {
+        $resp = Invoke-WebRequest @params
+    } catch {
+        $status = $null
+        if ($_.Exception.Response) {
+            $status = [int]$_.Exception.Response.StatusCode
+        }
+        $codeLabel = if ($null -ne $status) { "$status" } else { '?' }
+        throw "Publish failed (HTTP $codeLabel): $_"
+    }
+    $code = [int]$resp.StatusCode
+    if ($code -lt 200 -or $code -ge 300) {
+        throw "Publish failed (HTTP $code)"
+    }
+    Write-Host "Published OK (HTTP $code)"
+}
+
 if ([string]::IsNullOrWhiteSpace($ShaclJar) -and $env:SHACL_JAR) {
     $ShaclJar = $env:SHACL_JAR
 }
@@ -66,6 +138,15 @@ if ([string]::IsNullOrWhiteSpace($Shapes) -and $env:SHACL_SHAPES) {
 }
 if ([string]::IsNullOrWhiteSpace($Report) -and $env:SHACL_REPORT) {
     $Report = $env:SHACL_REPORT
+}
+if ([string]::IsNullOrWhiteSpace($PublishUrl) -and $env:RDF_PUBLISH_URL) {
+    $PublishUrl = $env:RDF_PUBLISH_URL
+}
+if ([string]::IsNullOrWhiteSpace($PublishGraph) -and $env:RDF_PUBLISH_GRAPH) {
+    $PublishGraph = $env:RDF_PUBLISH_GRAPH
+}
+if ([string]::IsNullOrWhiteSpace($PublishMethod)) {
+    $PublishMethod = if ($env:RDF_PUBLISH_METHOD) { $env:RDF_PUBLISH_METHOD } else { 'PUT' }
 }
 
 if (-not (Test-Path -LiteralPath $InputPath)) {
@@ -130,12 +211,28 @@ if (-not [string]::IsNullOrWhiteSpace($ShaclJar)) {
     }
 
     Write-Host ("Validating with {0}…" -f (Split-Path -Leaf $ShaclJar))
+    # --avoidResolvingTargets: skip Sparna "data coverage" Warnings for subjects
+    # not targeted by any shape (normal for HealthDCAT blank nodes / NAL IRIs).
+    # Sparna exits non-zero when the report contains violations — continue so
+    # optional publish still runs; fail only if no report was written.
     & java -jar $ShaclJar validate `
         --input $OutputPath `
         --shapes $ShapesLocal `
         --avoidResolvingTargets `
         --output $Report `
         --output $reportTtl
+    $shaclRc = $LASTEXITCODE
+    if (-not (Test-Path -LiteralPath $Report)) {
+        throw "SHACL validation failed to produce a report (exit $shaclRc)"
+    }
+    if ($shaclRc -ne 0) {
+        Write-Host "SHACL finished with exit $shaclRc (violations in report — continuing)"
+    }
+    $global:LASTEXITCODE = 0
     Write-Host "Wrote $Report"
     Write-Host "Wrote $reportTtl"
+}
+
+if (-not [string]::IsNullOrWhiteSpace($PublishUrl)) {
+    Publish-Turtle -TtlPath $OutputPath -Url $PublishUrl -Graph $PublishGraph -Method $PublishMethod
 }

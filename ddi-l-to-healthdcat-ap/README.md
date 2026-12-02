@@ -30,7 +30,7 @@ Install a JDK/JRE 11+ (e.g. [Temurin](https://adoptium.net/)), open a new PowerS
 java -version
 ```
 
-## Run and validate
+## Run, validate, and publish
 
 From this directory (`ddi-l-to-healthdcat-ap`), with the following arguments:
 
@@ -41,10 +41,19 @@ From this directory (`ddi-l-to-healthdcat-ap`), with the following arguments:
 | `--shacl-jar` / `-ShaclJar` | `SHACL_JAR` | If set, run Sparna `validate` after the transform |
 | `--shapes` / `-Shapes` | `SHACL_SHAPES` | Required when validating: local file/dir or `https://...` URL |
 | `--report` / `-Report` | `SHACL_REPORT` or `<output-stem>-shacl-report.html` | HTML report (+ sibling `.ttl`) |
+| `--publish-url` / `-PublishUrl` | `RDF_PUBLISH_URL` | If set, upload Turtle via SPARQL 1.1 Graph Store Protocol |
+| `--publish-graph` / `-PublishGraph` | `RDF_PUBLISH_GRAPH` | Optional named-graph IRI (`?graph=` / `&graph=`) |
+| `--publish-method` / `-PublishMethod` | `RDF_PUBLISH_METHOD` (`PUT`) | `PUT` (replace graph) or `POST` (add) |
+
+Optional HTTP basic auth for publish: `RDF_PUBLISH_USER` / `RDF_PUBLISH_PASSWORD`.
 
 Sparna `validate` only accepts local paths for `--shapes`. If you pass an `https://` URL, `run.sh` / `run.ps1` download it into `lib/shacl-cache/` then pass the cached file.
 
 Validation always passes Sparna `--avoidResolvingTargets` (`-art`): that disables Sparna’s extra “data coverage” check (Warnings like « subject not validated by any shape » for blank nodes / NAL IRIs outside NodeShape targets). Real HealthDCAT property Violations are unchanged. Dedicator uses the same flag.
+
+Sparna exits non-zero when the report contains violations. `run.sh` / `run.ps1` treat that as soft-fail (report kept, optional publish still runs) and only abort if no report file was written.
+
+Publish sends the generated Turtle with `Content-Type: text/turtle` to a Graph Store endpoint (Apache Jena Fuseki, RDF4J / GraphDB, Virtuoso, …). Order: transform → optional SHACL → optional publish. Demo default: GraphDB/RDF4J at `http://localhost:7200`, repository `HDCAT` → `--publish-url http://localhost:7200/repositories/HDCAT/rdf-graphs/service` (same default in Dedicator / Dedissemination). No credentials = public write (no HTTP basic auth). For GraphDB’s `rdf-graphs/service`, the scripts append `?default` when no `--publish-graph` is set (required by the store).
 
 All HealthDCAT-AP Release 8 SHACL shapes (public / restricted / non-public, ranges, vocabularies, recommended,...) are listed under [Validation of HealthDCAT-AP](https://data.health.europa.eu/healthdcat-ap/releases/release-8/#validation-of-healthdcat-ap).
 
@@ -67,6 +76,11 @@ chmod +x run.sh   # once
   --shacl-jar /path/to/shacl-play-app-0.12.5-onejar.jar \
   --shapes https://data.health.europa.eu/healthdcat-ap/releases/release-8/html/shacl/HealthDCAT-AP_validator/config/rdf-validator/ehds/shapes/non-public-shapes.ttl \
   --report out/ddil-example-shacl-report.html
+
+# Transform + publish to GraphDB / RDF4J (repo HDCAT on localhost:7200)
+./run.sh --input in/ddil-example.xml --output out/ddil-example.ttl \
+  --publish-url http://localhost:7200/repositories/HDCAT/rdf-graphs/service \
+  --publish-graph http://example.org/graph/ddil-example
 ```
 
 ### Windows (PowerShell)
@@ -80,6 +94,11 @@ chmod +x run.sh   # once
   -ShaclJar "C:\path\shacl-play-app-0.12.5-onejar.jar" `
   -Shapes "https://data.health.europa.eu/healthdcat-ap/releases/release-8/html/shacl/HealthDCAT-AP_validator/config/rdf-validator/ehds/shapes/non-public-shapes.ttl" `
   -Report "out\ddil-example-shacl-report.html"
+
+# Transform + publish to GraphDB / RDF4J (repo HDCAT on localhost:7200)
+.\run.ps1 -InputPath "in\ddil-example.xml" -OutputPath "out\ddil-example.ttl" `
+  -PublishUrl "http://localhost:7200/repositories/HDCAT/rdf-graphs/service" `
+  -PublishGraph "http://example.org/graph/ddil-example"
 ```
 
 ### Validation only
@@ -125,6 +144,7 @@ It mirrors a multi-domain layout (one StudyUnit / Dataset per domain, several Ph
 - `healthdcatap:hasCodingSystem` from StudyUnit `RelatedOtherMaterialReference` -> `OtherMaterial` (prefer `ExternalURLReference` / Coding System NAL). Variable CodeLists are not used for this. `hasCodeValues` is not emitted yet (nomenclature filters — later).
 - Missing DDI fields are omitted (no hard failure)
 - Optional SHACL HTML + Turtle reports when `--shacl-jar` is set
+- Optional RDF Graph Store publish when `--publish-url` is set (after transform / validate)
 
 ## Layout
 

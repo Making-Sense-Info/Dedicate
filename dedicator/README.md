@@ -1,9 +1,9 @@
 # Dedicator
 
-Web UI + API to run the Dedicate DDI → HealthDCAT-AP pipeline (**Saxon-HE** + **Sparna shacl-play**), then inspect Conformité (if validated), Turtle, hierarchy, graph-table, and bubbles.
+Web UI + API to run the Dedicate DDI → HealthDCAT-AP pipeline (**Saxon-HE** + optional **Sparna shacl-play** + optional RDF Graph Store publish), then inspect Conformité (if validated), Turtle, hierarchy, graph-table, and bubbles.
 
 ```
-DDI XML (+ optional XSL / shapes)
+DDI XML (+ optional shapes + optional Graph Store URL)
         │
         ▼
   Dedicator API
@@ -13,6 +13,7 @@ DDI XML (+ optional XSL / shapes)
                 │
                 ▼
            Java: Saxon (+ Sparna if SHACL_JAR is set)
+           then optional Graph Store PUT/POST (curl / Invoke-WebRequest)
         │
         ▼
   React UI (Conformité · Turtle · Hierarchy · Graph-table · Bubbles)
@@ -30,6 +31,8 @@ The `.sh` helpers are for **macOS / Linux**. On **Windows**, use the `.ps1` scri
 | **Sparna shacl-play onejar** (optional) | SHACL validation ([releases](https://github.com/sparna-git/shacl-play/releases)) |
 
 Without `SHACL_JAR`, transform still works; Sparna validation is skipped.
+
+Sparna exits non-zero when the SHACL report contains violations. Dedicator treats that as a soft failure: Turtle + Conformité are still returned (and optional publish still runs). `%PARSER_ERROR[kvp]%` lines in Sparna logs are progress markers, not parse errors.
 
 Download example (any OS):
 
@@ -64,7 +67,7 @@ source ~/.nvm/nvm.sh
 
 To run API or UI alone: `./dedicator/scripts/dev-api.sh` / `./dedicator/scripts/dev-web.sh`.
 
-Open http://127.0.0.1:5173. UI is EN/FR (browser locale by default, preference stored in `localStorage`). Layout is responsive (phone/tablet: scrollable tabs, stacked forms, graph-table single-column). Tabs are URL routes (`/`, `/conformity`, `/turtle`, `/hierarchy`, `/graph-table`, `/bubbles`) so the browser back/forward buttons work. On **Home**, set DDI (file or URL) and SHACL shapes from the HealthDCAT-AP R8 spec (`public-shapes.ttl` / `restricted-shapes.ttl` / `non-public-shapes.ttl`, or Other URL/file), then **Transform**. The repository XSLT is used automatically. After a successful run, each result screen shows the DDI / SHACL sources used. Views:
+Open http://127.0.0.1:5173. UI is EN/FR (browser locale by default, preference stored in `localStorage`). Layout is responsive (phone/tablet: scrollable tabs, stacked forms, graph-table single-column). Tabs are URL routes (`/`, `/conformity`, `/turtle`, `/hierarchy`, `/graph-table`, `/bubbles`) so the browser back/forward buttons work. On **Home**, set DDI (file or URL), optionally SHACL shapes from the HealthDCAT-AP R8 spec, and optionally a Graph Store URL (+ named graph) to publish the Turtle, then **Transform**. The publish URL field defaults to `http://localhost:7200/repositories/HDCAT/rdf-graphs/service` (GraphDB / RDF4J repo `HDCAT`). See [`.env.example`](./.env.example) for `RDF_PUBLISH_*`. The repository XSLT is used automatically. After a successful run, each result screen shows the DDI / SHACL / publish targets used. Basic auth for the store (if needed) is configured on the API via `RDF_PUBLISH_USER` / `RDF_PUBLISH_PASSWORD`. Views:
 
 - **Conformité** — Sparna SHACL report (only if validation was enabled)
 - **Turtle** — raw HealthDCAT-AP TTL
@@ -79,7 +82,9 @@ CLI-only pipeline (no UI), same jars:
   --input ddi-l-to-healthdcat-ap/in/ddil-example.xml \
   --output ddi-l-to-healthdcat-ap/out/ddil-example.ttl \
   --shacl-jar "$SHACL_JAR" \
-  --shapes https://data.health.europa.eu/healthdcat-ap/releases/release-8/html/shacl/HealthDCAT-AP_validator/config/rdf-validator/ehds/shapes/non-public-shapes.ttl
+  --shapes https://data.health.europa.eu/healthdcat-ap/releases/release-8/html/shacl/HealthDCAT-AP_validator/config/rdf-validator/ehds/shapes/non-public-shapes.ttl \
+  --publish-url http://localhost:7200/repositories/HDCAT/rdf-graphs/service \
+  --publish-graph http://example.org/graph/ddil-example
 ```
 
 ## Local run — Windows (PowerShell)
@@ -111,7 +116,9 @@ CLI-only pipeline (no UI):
   -InputPath "ddi-l-to-healthdcat-ap\in\ddil-example.xml" `
   -OutputPath "ddi-l-to-healthdcat-ap\out\ddil-example.ttl" `
   -ShaclJar $env:SHACL_JAR `
-  -Shapes "https://data.health.europa.eu/healthdcat-ap/releases/release-8/html/shacl/HealthDCAT-AP_validator/config/rdf-validator/ehds/shapes/non-public-shapes.ttl"
+  -Shapes "https://data.health.europa.eu/healthdcat-ap/releases/release-8/html/shacl/HealthDCAT-AP_validator/config/rdf-validator/ehds/shapes/non-public-shapes.ttl" `
+  -PublishUrl "http://localhost:7200/repositories/HDCAT/rdf-graphs/service" `
+  -PublishGraph "http://example.org/graph/ddil-example"
 ```
 
 ## Script map
@@ -121,6 +128,7 @@ CLI-only pipeline (no UI):
 | Start API + UI | `dedicator/scripts/dev.sh` | `dedicator/scripts/dev.ps1` |
 | Start API only | `dedicator/scripts/dev-api.sh` | `dedicator/scripts/dev-api.ps1` |
 | Start UI only | `dedicator/scripts/dev-web.sh` | `dedicator/scripts/dev-web.ps1` |
+| Both demos (+ Dedissemination :5174) | `scripts/dev-demos.sh` | `scripts/dev-demos.ps1` |
 | Job runner (used by API) | `dedicator/api/invoke.sh` | `dedicator/api/invoke.ps1` |
 | CLI pipeline | `ddi-l-to-healthdcat-ap/run.sh` | `ddi-l-to-healthdcat-ap/run.ps1` |
 

@@ -1,4 +1,4 @@
-"""HTTP wrapper around Dedicator invoke.sh / invoke.ps1 (Saxon-HE + Sparna shacl-play)."""
+"""HTTP wrapper around Dedicator invoke.sh / invoke.ps1 (Saxon-HE + Sparna shacl-play + optional RDF publish)."""
 
 from __future__ import annotations
 
@@ -88,6 +88,7 @@ def health() -> dict:
         "shacl_jar": bool(SHACL_JAR and Path(SHACL_JAR).is_file()),
         "default_shapes": DEFAULT_SHAPES,
         "java": shutil.which("java") is not None,
+        "publish": True,
     }
 
 
@@ -99,6 +100,9 @@ def _build_invoke_cmd(
     do_validate: bool,
     shapes_arg: str,
     report_html: Path,
+    publish_url: str | None,
+    publish_graph: str | None,
+    publish_method: str,
 ) -> list[str]:
     if IS_WINDOWS:
         cmd = [
@@ -124,6 +128,10 @@ def _build_invoke_cmd(
                 "-Report",
                 str(report_html),
             ]
+        if publish_url:
+            cmd += ["-PublishUrl", publish_url, "-PublishMethod", publish_method]
+            if publish_graph:
+                cmd += ["-PublishGraph", publish_graph]
         return cmd
 
     cmd = [
@@ -145,6 +153,10 @@ def _build_invoke_cmd(
             "--report",
             str(report_html),
         ]
+    if publish_url:
+        cmd += ["--publish-url", publish_url, "--publish-method", publish_method]
+        if publish_graph:
+            cmd += ["--publish-graph", publish_graph]
     return cmd
 
 
@@ -157,14 +169,29 @@ async def run_pipeline(
     xsl_url: str | None = Form(None),
     shapes_url: str | None = Form(None),
     run_validation: str = Form("true"),
+    run_publish: str = Form("false"),
+    publish_url: str | None = Form(None),
+    publish_graph: str | None = Form(None),
+    publish_method: str = Form("PUT"),
 ) -> dict:
-    """Run Saxon transform (+ Sparna validate when SHACL_JAR is set and run_validation=true)."""
+    """Run Saxon transform (+ Sparna validate / RDF Graph Store publish when requested)."""
     if not INVOKE.is_file():
         raise HTTPException(500, f"Invoke script not found at {INVOKE}")
     if not DEFAULT_XSL.is_file():
         raise HTTPException(500, f"Default XSL not found at {DEFAULT_XSL}")
 
     do_validate = run_validation.lower() in {"1", "true", "yes", "on"}
+    do_publish = run_publish.lower() in {"1", "true", "yes", "on"}
+    publish_url_clean = (publish_url or "").strip()
+    publish_graph_clean = (publish_graph or "").strip() or None
+    method = (publish_method or "PUT").strip().upper() or "PUT"
+    if method not in {"PUT", "POST"}:
+        raise HTTPException(400, "publish_method must be PUT or POST")
+    if do_publish and not publish_url_clean:
+        raise HTTPException(400, "Provide publish_url when run_publish is true")
+    if not do_publish:
+        publish_url_clean = ""
+
     ddi_bytes = await _read_upload(ddi)
     xsl_bytes = await _read_upload(xsl)
     shapes_bytes = await _read_upload(shapes)
@@ -205,6 +232,9 @@ async def run_pipeline(
             do_validate=do_validate,
             shapes_arg=shapes_arg,
             report_html=report_html,
+            publish_url=publish_url_clean or None,
+            publish_graph=publish_graph_clean,
+            publish_method=method,
         )
 
         try:
@@ -217,7 +247,14 @@ async def run_pipeline(
         except subprocess.TimeoutExpired as exc:
             raise HTTPException(504, f"Pipeline timed out after {RUN_TIMEOUT_SEC}s") from exc
 
-        if proc.returncode != 0 or not out_ttl.is_file():
+        # Sparna validate exits non-zero on SHACL violations; invoke.sh/ps1 treat
+        # that as soft-fail when a report exists. Still require Turtle output.
+        soft_shacl_ok = (
+            proc.returncode != 0
+            and do_validate
+            and report_html.is_file()
+        )
+        if not out_ttl.is_file() or (proc.returncode != 0 and not soft_shacl_ok):
             raise HTTPException(
                 status_code=422,
                 detail={
@@ -228,6 +265,7 @@ async def run_pipeline(
                 },
             )
 
+        published = do_publish and "Published OK" in ((proc.stdout or "") + (proc.stderr or ""))
         report_ttl_path = report_html.with_suffix(".ttl")
         return {
             "ok": True,
@@ -243,6 +281,9 @@ async def run_pipeline(
                 else None
             ),
             "validated": report_html.is_file(),
+            "published": published,
+            "publishUrl": publish_url_clean or None,
+            "publishGraph": publish_graph_clean,
             "log": (proc.stdout or "")[-2000:],
             "shapes": shapes_arg if do_validate else None,
             "shaclConfigured": bool(SHACL_JAR and Path(SHACL_JAR).is_file()),

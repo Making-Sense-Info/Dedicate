@@ -4,6 +4,9 @@ export type RunResult = {
   reportHtml: string | null
   reportTtl: string | null
   validated: boolean
+  published?: boolean
+  publishUrl?: string | null
+  publishGraph?: string | null
   log?: string
   shapes?: string | null
   shaclConfigured?: boolean
@@ -18,6 +21,7 @@ export type Health = {
   shacl_jar: boolean
   default_shapes: string
   java: boolean
+  publish?: boolean
 }
 
 const apiBase = ''
@@ -36,6 +40,10 @@ export async function runPipeline(input: {
   shapes?: File | null
   shapesUrl?: string
   validate: boolean
+  publish?: boolean
+  publishUrl?: string
+  publishGraph?: string
+  publishMethod?: 'PUT' | 'POST'
 }): Promise<RunResult> {
   const body = new FormData()
   if (input.ddi) body.append('ddi', input.ddi)
@@ -45,6 +53,12 @@ export async function runPipeline(input: {
   if (input.shapes) body.append('shapes', input.shapes)
   if (input.shapesUrl?.trim()) body.append('shapes_url', input.shapesUrl.trim())
   body.append('run_validation', input.validate ? 'true' : 'false')
+  body.append('run_publish', input.publish ? 'true' : 'false')
+  if (input.publish && input.publishUrl?.trim()) {
+    body.append('publish_url', input.publishUrl.trim())
+    if (input.publishGraph?.trim()) body.append('publish_graph', input.publishGraph.trim())
+    body.append('publish_method', input.publishMethod ?? 'PUT')
+  }
 
   const res = await fetch(`${apiBase}/api/run`, { method: 'POST', body })
   if (!res.ok) {

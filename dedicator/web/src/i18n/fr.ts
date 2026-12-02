@@ -18,7 +18,7 @@ export const fr: Dict = {
   'tab.bubbles': 'Bulles',
 
   'home.tagline':
-    'Configurez une source DDI et lancez la transformation Dedicate (et éventuellement la validation) pour obtenir et parcourir le résultat HealthDCAT-AP.',
+    'Configurez une source DDI et lancez la transformation Dedicate (validation SHACL et publication RDF optionnelles) pour obtenir et parcourir le résultat HealthDCAT-AP.',
   'ddi.label': 'DDI XML',
   'ddi.hint': 'Obligatoire · fichier, URL ou exemple',
   'ddi.sample.example': 'ddil-example.xml (référence)',
@@ -34,6 +34,16 @@ export const fr: Dict = {
   'validate.skip.desc': 'Transformation seule — sans formes SHACL',
   'validate.powered': 'Propulsé par',
   'validate.shaclPlay': 'SHACL Play!',
+
+  'publish.want': 'Je veux publier',
+  'publish.want.desc': 'Envoyer le Turtle vers un triple store RDF après le run',
+  'publish.skip': 'Je ne veux pas publier',
+  'publish.skip.desc': 'Garder le résultat en local — pas d’upload Graph Store',
+  'publish.url': 'URL Graph Store',
+  'publish.url.hint': 'Endpoint SPARQL 1.1 Graph Store (PUT remplace le graphe)',
+  'publish.graph': 'Graphe nommé (optionnel)',
+  'publish.graph.hint': 'Ajouté en ?graph=… si renseigné',
+  'publish.protocol': 'Protocole SPARQL 1.1 Graph Store (text/turtle).',
 
   'shapes.label': 'Formes SHACL',
   'shapes.hint': 'HealthDCAT-AP R8',
@@ -53,15 +63,20 @@ export const fr: Dict = {
 
   'run.transform': 'Transformer',
   'run.transformValidate': 'Transformer & valider',
+  'run.transformPublish': 'Transformer & publier',
+  'run.transformValidatePublish': 'Transformer, valider & publier',
   'run.running': 'En cours',
   'run.running.hint': 'Transformation en cours — un instant…',
   'run.error.ddi': 'Indiquez une source DDI XML (fichier ou URL).',
   'run.error.shapes':
     'Choisissez un profil de formes HealthDCAT-AP, ou Autre avec un fichier/URL.',
+  'run.error.publishUrl': 'Indiquez une URL Graph Store pour publier, ou désactivez la publication.',
   'run.success.title': 'Exécution réussie',
   'run.success.body':
     'Les vues résultat sont prêtes. Les onglets apparaissent en haut — ou ouvrez une vignette ci-dessous. Vous pouvez modifier les entrées ici et relancer à tout moment.',
+  'run.success.published': 'Publié dans le triple store.',
   'run.shapesSkipped': '— (validation ignorée)',
+  'run.publishSkipped': '— (publication ignorée)',
 
   'tiles.title': 'Vues disponibles',
   'tiles.intro':
@@ -74,6 +89,7 @@ export const fr: Dict = {
 
   'sources.ddi': 'DDI',
   'sources.shacl': 'SHACL',
+  'sources.publish': 'Publication',
   'sources.home': 'Modifier les entrées · Accueil',
 
   'turtle.copy': 'Copier',

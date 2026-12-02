@@ -11,7 +11,22 @@ The curated SSSOM file is [`ddi-lifecycle-dcat-ap-mapping.ttl`](./ddi-lifecycle-
 
 A [first implementation](./ddi-l-to-healthdcat-ap/README.md) is available to produce HealthDCAT-AP from DDI-l 3.3.
 
-[Dedicator](./dedicator/README.md) is a small test UI around that pipeline (upload DDI, transform, optional SHACL). Run it locally.
+[Dedicator](./dedicator/README.md) is a small test UI around that pipeline (upload DDI, transform, optional SHACL, optional publish to an RDF Graph Store). Run it locally.
+
+[Dedissemination](./dedissemination/README.md) browses HealthDCAT-AP datasets already loaded in a triple store (paginated catalogue + dataset detail, EN/FR, light/dark). Local UI: http://localhost:5174 (Dedicator uses http://localhost:5173).
+
+### Run both demos
+
+```bash
+# macOS / Linux — Dedicator :5173 + API :8080, Dedissemination :5174
+chmod +x scripts/*.sh dedicator/scripts/*.sh dedissemination/scripts/*.sh   # once
+./scripts/dev-demos.sh
+```
+
+```powershell
+# Windows
+.\scripts\dev-demos.ps1
+```
 
 ## Common resources
 

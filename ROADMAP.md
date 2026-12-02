@@ -11,6 +11,9 @@
 - [x] `hasCodingSystem` from StudyUnit `RelatedOtherMaterialReference` → `OtherMaterial` (Coding System NAL via `ExternalURLReference`; [HealthDCAT-AP #66](https://code.europa.eu/healthdataeu/healthdcat-ap/-/work_items/66)) — not Variable CodeLists
 - [ ] `hasCodeValues` (nomenclature filters as Literals) — deferred until DDI content is available
 - [x] Refine SHACL validation commands (`run.sh` / `run.ps1`) with `--avoidResolvingTargets` support (Dedicator uses this option by default) to reduce report noise when the rules do not cover some triples.
+- [x] Soft-fail Sparna non-zero exit on SHACL violations in `run.sh` / `run.ps1` / Dedicator `invoke.*` + API (keep Turtle / report / optional publish)
+- [x] Optional RDF publish (SPARQL 1.1 Graph Store Protocol) after transform in `run.sh` / `run.ps1` / Dedicator (`--publish-url`, optional `--publish-graph`)
+- [x] Dedissemination: browse HealthDCAT-AP datasets from a triple store (paginated list + detail, i18n, theme)
 
 ## Spec tracker (HealthDCAT-AP upstream)
 
